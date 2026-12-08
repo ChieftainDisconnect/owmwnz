@@ -1,0 +1,419 @@
+<!-- 📡 free trading signals — daily picks: https://194-242-56-10.sslip.io/m/gh -->
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Toss 자동투자 관리</title>
+    <script>
+      // 첫 페인트 전에 저장된 테마를 적용해 깜빡임을 막는다(라이트 기본).
+      (function () {
+        try {
+          document.documentElement.dataset.theme = localStorage.getItem("tds-theme") || "light";
+        } catch (e) {
+          document.documentElement.dataset.theme = "light";
+        }
+      })();
+    </script>
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-title">
+        <p class="eyebrow">Toss Invest Open API</p>
+        <h1>자동투자 관리</h1>
+      </div>
+      <div class="status-strip">
+        <div class="header-ip" title="토스 허용 IP에 등록할 공인 IP">
+          <span class="header-ip-label">허용 IP</span>
+          <strong id="publicIpText">확인 중</strong>
+          <button id="copyPublicIp" type="button" class="chip-btn">복사</button>
+          <button id="refreshPublicIp" type="button" class="icon-button" title="공인 IP 새로고침" aria-label="공인 IP 새로고침">↻</button>
+          <small id="publicIpNote" class="public-ip-note" hidden></small>
+        </div>
+        <span id="mockBadge" class="badge neutral">DRY</span>
+        <span id="statusText" class="status-text">loading</span>
+        <button id="themeToggle" class="icon-button wide-icon" title="테마 전환" aria-label="테마 전환">다크</button>
+        <button id="runOnce" class="icon-button" title="지금 한 번 실행" aria-label="지금 한 번 실행">↻</button>
+        <button id="testConnection" class="icon-button wide-icon" title="토스 연결 확인" aria-label="토스 연결 확인">API</button>
+        <div id="headerChecklist" class="header-checklist"></div>
+      </div>
+    </header>
+
+    <main class="shell">
+      <section class="panel overview-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">현재 운영 요약</p>
+            <h2>한눈에 확인</h2>
+          </div>
+          <span id="overviewUpdatedAt" class="muted">대기</span>
+        </div>
+        <div id="operationSummary" class="overview-grid"></div>
+      </section>
+
+      <section class="panel targets-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">1단계</p>
+            <h2>자동투자 대상</h2>
+            <p class="section-note">켜진 종목만 먼저 보고, 꺼진 종목은 접어서 보관합니다.</p>
+          </div>
+        </div>
+        <div class="target-area" id="targetGrid"></div>
+      </section>
+
+      <section class="workspace">
+        <div class="panel account-panel">
+          <div class="panel-head">
+            <h2>봇 포트폴리오</h2>
+            <div class="panel-actions compact-actions">
+              <span id="ledgerModeBadge" class="badge neutral">페이퍼</span>
+              <button id="syncOrders">체결 동기화</button>
+              <span id="accountMode" class="badge neutral">mock</span>
+            </div>
+          </div>
+          <div id="ledgerStatus" class="ledger-status"></div>
+          <div id="accountSummary" class="account-summary"></div>
+          <div class="budget-add-control">
+            <label>
+              <span>일회성 봇 자금 추가</span>
+              <input id="botBudgetAddAmount" type="number" min="1" step="1" placeholder="예: 50" />
+            </label>
+            <button id="addBotBudget" type="button">추가</button>
+          </div>
+          <div id="holdingsList" class="table-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>봇의 판단</h2>
+            <span id="lastRunAt" class="muted"></span>
+          </div>
+          <div id="signalsList" class="table-list"></div>
+        </div>
+
+        <div class="panel">
+          <div class="panel-head">
+            <h2>자동거래 기록</h2>
+            <span id="tradeCount" class="muted"></span>
+          </div>
+          <div id="tradeHistory" class="table-list"></div>
+        </div>
+      </section>
+
+      <section class="panel validation-panel">
+        <div class="panel-head">
+          <div>
+            <h2>검증 · 시드 증액 판단</h2>
+            <p class="section-note">봇이 기준 지수(QQQ buy-and-hold)를 이기는지, 시드를 더 넣어도 되는지 데이터로 봅니다.</p>
+          </div>
+          <span id="validationGate" class="badge neutral">대기</span>
+        </div>
+        <div id="validationSummary" class="learning-grid"></div>
+        <div id="validationGateDetail" class="learning-actions"></div>
+      </section>
+
+      <section class="control-panel">
+        <div class="panel-head">
+          <div>
+            <p class="eyebrow">2단계</p>
+            <h2>자동투자 켜기</h2>
+            <p class="section-note">값을 바꾸거나 체크박스를 토글하면 자동 저장됩니다. 모니터링과 주문 잠금은 분리해 관리합니다.</p>
+          </div>
+          <div class="toggle-block">
+            <span id="monitoringLabel">꺼짐</span>
+            <label class="switch large">
+              <input id="monitoringEnabled" type="checkbox" />
+              <span></span>
+            </label>
+          </div>
+        </div>
+        <div class="control-grid">
+          <label>
+            <span>자동투자에 쓸 돈</span>
+            <input id="allocationUsd" type="number" min="0" step="10" />
+            <small>정해둔 봇 자금만 사용이 켜져 있으면 이 금액이 시작 원금이 됩니다.</small>
+          </label>
+          <label>
+            <span>남겨둘 현금</span>
+            <input id="cashBufferUsd" type="number" min="0" step="10" />
+            <small>예상치 못한 주문이나 환율 변동에 대비해 남겨둡니다.</small>
+          </label>
+          <label>
+            <span>확인 주기</span>
+            <input id="pollIntervalSec" type="number" min="15" step="5" />
+            <small>몇 초마다 가격과 조건을 다시 볼지 정합니다.</small>
+          </label>
+          <label>
+            <span>당일 손실 한도</span>
+            <input id="maxDailyLossPct" type="number" min="1" max="50" step="0.5" />
+            <small>봇 당일 손실이 이 선을 넘으면 새 매수를 막고 보유분은 방어 매도를 검토합니다.</small>
+          </label>
+          <label>
+            <span>종목 최대 비중</span>
+            <input id="maxPositionPct" type="number" min="5" max="100" step="1" />
+            <small>한 종목이 자동투자 시드에서 차지할 수 있는 최대 비중입니다.</small>
+          </label>
+          <label>
+            <span>총 위험노출 한도</span>
+            <input id="maxLeveragedExposurePct" type="number" min="20" max="300" step="5" />
+            <small>1배는 그대로, 2배/3배 상품은 배율을 감안해 계산하는 전체 위험 한도입니다.</small>
+          </label>
+          <label>
+            <span>당일 급락 매수대기</span>
+            <input id="intradayDropBlockPct" type="number" min="1" max="30" step="0.5" />
+            <small>당일 시가 대비 이 이상 하락하면 새 매수를 기다립니다. 1배 단일주와 레버리지 상품 모두의 낙하 칼날 진입을 피하기 위한 장치입니다.</small>
+          </label>
+          <label>
+            <span>당일 급락 방어매도</span>
+            <input id="intradayPanicExitPct" type="number" min="2" max="50" step="0.5" />
+            <small>보유 중 당일 시가 대비 이 이상 하락하면 방어 매도 후보가 됩니다.</small>
+          </label>
+          <label>
+            <span>추가매수 간격</span>
+            <input id="additionalBuyCooldownMinutes" type="number" min="5" step="5" />
+            <small>보유 중 추가매수를 켰을 때, 같은 종목을 다시 사기 전 기다릴 시간입니다.</small>
+          </label>
+        </div>
+        <div class="choice-grid">
+          <label class="choice-card">
+            <input id="useVirtualSeed" type="checkbox" />
+            <strong>정해둔 봇 자금만 사용</strong>
+            <span id="virtualSeedLabel">켜짐</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 봇 원금 안에서만 다음 매수를 계산합니다.</small>
+          </label>
+          <label class="choice-card danger-choice">
+            <input id="allowSeedTopUp" type="checkbox" />
+            <strong>원금 보충 허용</strong>
+            <span id="seedTopUpLabel">꺼짐</span>
+            <small><b class="recommend-off">추천: 끄기</b> · 손실분을 계좌 현금으로 자동 보충하지 않습니다.</small>
+          </label>
+          <label class="choice-card">
+            <input id="allowFractional" type="checkbox" />
+            <strong>소수점 거래 허용</strong>
+            <span id="fractionalLabel">켜짐</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 작은 금액도 정규장에서 주문할 수 있습니다.</small>
+          </label>
+          <label class="choice-card danger-choice">
+            <input id="allowExtendedHoursDefensiveSells" type="checkbox" />
+            <strong>장외 방어매도 허용</strong>
+            <span id="extendedHoursLabel">정규장만</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 장외에는 손절·급락 방어매도만 제한적으로 허용합니다.</small>
+          </label>
+          <label class="choice-card danger-choice">
+            <input id="liveTradingEnabled" type="checkbox" />
+            <strong>실제 주문 허용</strong>
+            <span id="liveTradingLabel">잠김</span>
+            <small><b class="recommend-caution">추천: 검증 후 켜기</b> · 환경변수와 이 토글이 모두 켜져야 실주문입니다.</small>
+          </label>
+          <label class="choice-card">
+            <input id="redistributeUnusedAllocation" type="checkbox" />
+            <strong>남는 투자금 몰아주기</strong>
+            <span id="redistributeLabel">켜짐</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 매수 조건이 맞은 종목끼리만 예산을 나눕니다.</small>
+          </label>
+          <label class="choice-card danger-choice">
+            <input id="allowAdditionalBuys" type="checkbox" />
+            <strong>보유 중 추가매수</strong>
+            <span id="additionalBuyLabel">꺼짐</span>
+            <small><b class="recommend-off">추천: 끄기</b> · 같은 종목을 반복 매수하지 않게 막습니다.</small>
+          </label>
+        </div>
+        <div class="button-row">
+          <span id="settingsSaveStatus" class="auto-save-state">자동 저장</span>
+          <button id="recommendSafety">안전설정 추천·적용</button>
+        </div>
+        <p id="safetyRecommendationNote" class="recommendation-note"></p>
+      </section>
+
+      <section class="panel editor-panel">
+        <div class="panel-head">
+          <div>
+            <h2>종목 설정</h2>
+            <p class="section-note">값을 바꾸면 자동 저장됩니다. 전략 계산은 정밀추천만 사용합니다.</p>
+          </div>
+          <div class="panel-actions">
+            <button id="recommendWeights">전체비중 추천</button>
+            <button id="addTarget">종목 추가</button>
+          </div>
+        </div>
+        <p id="weightRecommendationNote" class="recommendation-note"></p>
+        <div id="targetEditor" class="editor-grid"></div>
+      </section>
+
+      <section class="panel automation-panel">
+        <div class="panel-head">
+          <div>
+            <h2>봇 자가판단</h2>
+            <p class="section-note">추천과 리포트를 정해진 주기로 갱신합니다.</p>
+          </div>
+          <span id="automationSummary" class="badge neutral">대기</span>
+        </div>
+        <div class="choice-grid compact-choice-grid">
+          <label class="choice-card">
+            <input id="autoSafetyRecommendations" type="checkbox" />
+            <strong>안전설정 자동화</strong>
+            <span id="autoSafetyLabel">꺼짐</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 방어 설정을 주기적으로 재검토합니다.</small>
+          </label>
+          <label class="choice-card">
+            <input id="autoWeightRecommendations" type="checkbox" />
+            <strong>전체비중 자동화</strong>
+            <span id="autoWeightLabel">꺼짐</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 위험조정 점수로 기본 비중을 다시 계산합니다.</small>
+          </label>
+          <label class="choice-card danger-choice">
+            <input id="autoTargetRecommendations" type="checkbox" />
+            <strong>종목전략 자동화</strong>
+            <span id="autoTargetLabel">꺼짐</span>
+            <small><b class="recommend-off">추천: 끄기</b> · 매수/매도 기준을 바꾸므로 직접 확인이 안전합니다.</small>
+          </label>
+          <label class="choice-card">
+            <input id="autoLearningReports" type="checkbox" />
+            <strong>개선리포트 자동화</strong>
+            <span id="autoLearningLabel">꺼짐</span>
+            <small><b class="recommend-on">추천: 켜기</b> · 분석용 리포트만 갱신합니다.</small>
+          </label>
+          <label>
+            <span>자동 검토 주기</span>
+            <input id="autoRecommendationIntervalMinutes" type="number" min="60" step="30" />
+            <small>외부 데이터 기반 추천을 너무 자주 돌리지 않도록 최소 60분 이상으로 둡니다.</small>
+          </label>
+        </div>
+        <div class="button-row">
+          <button id="saveAutomation" class="primary">자가판단 설정 저장</button>
+          <button id="runAutomationNow">지금 자가판단 실행</button>
+        </div>
+        <p id="automationNote" class="recommendation-note"></p>
+      </section>
+
+      <section class="panel learning-panel">
+        <div class="panel-head">
+          <div>
+            <h2>개선 데이터</h2>
+            <p class="section-note">paper/live 판단 기록을 모아 다음 전략 개선 근거로 씁니다.</p>
+          </div>
+          <div class="panel-actions compact-actions">
+            <span id="learningLastAuto" class="muted"></span>
+            <button id="refreshLearningReport">개선 리포트 갱신</button>
+          </div>
+        </div>
+        <div id="learningSummary" class="learning-grid"></div>
+        <div id="learningActions" class="learning-actions"></div>
+      </section>
+
+      <details class="panel high-risk-panel collapsible-panel">
+        <summary class="panel-head">
+          <div>
+            <h2>고위험 엔진 실험실</h2>
+            <p class="section-note">레버리지 전용 엔진은 실매매와 분리해 paper-only로 설계·검증합니다.</p>
+          </div>
+          <span id="highRiskMode" class="badge neutral">paper-only</span>
+        </summary>
+        <div id="highRiskSummary" class="learning-grid high-risk-grid"></div>
+        <div id="highRiskPlan" class="high-risk-plan"></div>
+      </details>
+
+      <details class="panel strategy-panel collapsible-panel">
+        <summary class="panel-head">
+          <h2>매매 기준</h2>
+          <span id="strategyName" class="badge">v0</span>
+        </summary>
+        <div id="strategyRules" class="rule-grid"></div>
+      </details>
+
+      <details class="panel news-panel collapsible-panel">
+        <summary class="panel-head">
+          <h2>시장 뉴스</h2>
+          <div class="panel-actions compact-actions">
+            <button id="syncNews" type="button">뉴스 새로고침</button>
+            <span id="newsLastSync" class="muted">자동 갱신</span>
+          </div>
+        </summary>
+        <div id="newsList" class="news-list"></div>
+      </details>
+
+      <details class="panel calendar-panel collapsible-panel">
+        <summary class="panel-head">
+          <div>
+            <h2>경제 캘린더</h2>
+            <p class="section-note">미국 주요 지표 일정·발표값을 자동으로 읽어 호재/악재를 표시하고, 고영향 지표 전후엔 신규매수를 차단합니다.</p>
+          </div>
+          <span id="calendarLastSync" class="muted">자동 갱신</span>
+        </summary>
+        <div id="calendarList" class="calendar-list"></div>
+      </details>
+
+      <details class="panel events-panel collapsible-panel">
+        <summary class="panel-head">
+          <div>
+            <h2>종목 이벤트</h2>
+            <p class="section-note">활성 종목의 실적 발표일을 자동으로 수집해(Nasdaq), 그 전후로 신규매수를 차단합니다.</p>
+          </div>
+          <span id="eventCount" class="muted">0개</span>
+        </summary>
+        <div class="event-toolbar">
+          <span id="eventSyncNote" class="muted">자동 수집 · 12시간 주기</span>
+          <button id="refreshEvents" type="button">지금 수집</button>
+        </div>
+        <div id="eventList" class="event-list"></div>
+      </details>
+    </main>
+
+    <template id="targetCardTemplate">
+      <article class="ticker-card">
+        <div class="ticker-head">
+          <div>
+            <p class="symbol"></p>
+            <p class="name"></p>
+          </div>
+          <label class="switch">
+            <input class="target-toggle" type="checkbox" />
+            <span></span>
+          </label>
+        </div>
+        <div class="price-row">
+          <strong class="last-price">-</strong>
+          <span class="action badge neutral">HOLD</span>
+        </div>
+        <div class="metric-grid">
+          <span>과열도 <b class="rsi">-</b></span>
+          <span>변동성 <b class="atr">-</b></span>
+          <span>최근 흐름 <b class="momentum">-</b></span>
+          <span>배정 비중 <b class="allocation">-</b></span>
+          <span>검증 <b class="backtest">-</b></span>
+        </div>
+        <p class="allocation-note" hidden></p>
+        <div class="chart-box">
+          <div class="chart-head">
+            <span>일봉 가격 흐름</span>
+            <small class="position-label">보유 없음</small>
+          </div>
+          <div class="mini-chart"></div>
+          <div class="chart-legend">
+            <span class="legend-buy">매수가</span>
+            <span class="legend-partial-profit">1차익절</span>
+            <span class="legend-profit">최종익절</span>
+            <span class="legend-stop">손절</span>
+          </div>
+        </div>
+        <div class="risk-line">
+          <span class="event-risk">이벤트: 확인 중</span>
+          <span class="news-risk">뉴스: 확인 중</span>
+        </div>
+        <details class="strategy-box compact-strategy">
+          <summary class="strategy-box-head">
+            <strong>적용 전략</strong>
+            <span class="strategy-score badge neutral">점수 대기</span>
+          </summary>
+          <div class="strategy-details"></div>
+          <p class="strategy-review"></p>
+        </details>
+        <p class="reason"></p>
+      </article>
+    </template>
+
+    <script src="/app.js" type="module"></script>
+  </body>
+</html>
